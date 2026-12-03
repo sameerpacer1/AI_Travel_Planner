@@ -26,7 +26,7 @@ export function Footer() {
               </span>
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-xs text-slate-300">
                 <Cpu className="w-3.5 h-3.5 text-brand-400" />
-                Gemini 1.5 Flash
+                Gemini 3.5 Flash
               </span>
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-xs text-slate-300">
                 <Code2 className="w-3.5 h-3.5 text-amber-400" />

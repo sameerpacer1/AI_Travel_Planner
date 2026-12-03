@@ -9,8 +9,8 @@ describe('Inquiry Supabase Integration Tests', () => {
       email: 'aarav.patel@example.com',
       phone: '+91 98765 43210',
       destination: 'Kerala & Backwaters',
-      travelDates: 'November 15 - November 22, 2026',
-      travelersCount: '2 Adults, 1 Child',
+      travel_dates: 'November 15 - November 22, 2026',
+      travelers_count: 3,
       budget: '₹80,000 - ₹1,20,000',
       message: 'Looking for a serene houseboat stay in Alleppey and tea garden villa in Munnar.'
     };

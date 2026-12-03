@@ -58,6 +58,9 @@ const fallbackTrips = new Map<string, TripRecord>();
 const fallbackInquiries = new Map<string, InquiryRecord>();
 
 let useFallbackStore = false;
+let lastReconnectAttemptAt = 0;
+let startupCheckPromise: Promise<boolean> | null = null;
+const RECONNECT_COOLDOWN_MS = 30_000;
 
 // Check at startup whether Prisma is connected with retry logic (allows Supabase pooler time to wake up)
 export async function determineDbMode(retries = 3, delayMs = 1500): Promise<boolean> {
@@ -74,6 +77,7 @@ export async function determineDbMode(retries = 3, delayMs = 1500): Promise<bool
         await new Promise((resolve) => setTimeout(resolve, delayMs));
       } else {
         useFallbackStore = true;
+        lastReconnectAttemptAt = Date.now();
         console.warn('⚠️  PostgreSQL connection failed. Using local in-memory fallback store:', errMsg);
       }
     }
@@ -81,9 +85,20 @@ export async function determineDbMode(retries = 3, delayMs = 1500): Promise<bool
   return false;
 }
 
-// Ensure database connection is active (attempts to reconnect if previously failed)
+// Ensure database connection is active (throttled reconnect check when in fallback mode)
 async function ensureDbConnection(): Promise<boolean> {
+  if (startupCheckPromise) {
+    await startupCheckPromise;
+    startupCheckPromise = null;
+  }
   if (!useFallbackStore) return true;
+
+  const now = Date.now();
+  if (now - lastReconnectAttemptAt < RECONNECT_COOLDOWN_MS) {
+    return false;
+  }
+  lastReconnectAttemptAt = now;
+
   try {
     await prisma.$queryRaw`SELECT 1`;
     useFallbackStore = false;
@@ -95,7 +110,7 @@ async function ensureDbConnection(): Promise<boolean> {
 }
 
 // Run initial check asynchronously
-determineDbMode();
+startupCheckPromise = determineDbMode();
 
 export class DbService {
   // USER METHODS

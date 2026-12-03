@@ -8,12 +8,15 @@ import { RouteService, RouteDetails } from '../maps/route.service.js';
 export class GeminiService {
   private static genAI: GoogleGenerativeAI | null = null;
 
-  // Prioritized models with high availability and speed
+  // Prioritized models ordered by real-world speed & availability
   private static readonly CANDIDATE_MODELS = [
-    'gemini-3.5-flash',
     'gemini-3.5-flash-lite',
+    'gemini-flash-lite-latest',
+    'gemini-3.5-flash',
     'gemini-flash-latest',
   ];
+
+  private static readonly REQUEST_TIMEOUT_MS = 18000;
 
   static isConfigured(): boolean {
     return Boolean(env.GEMINI_API_KEY && env.GEMINI_API_KEY.trim() !== '');
@@ -65,7 +68,7 @@ export class GeminiService {
     let text = '';
     let lastError: Error | null = null;
 
-    // Multi-model cascading: try prioritized models with retry logic on 503 / 429
+    // Multi-model cascading: try prioritized models with per-request timeout and retry on 503 / 429
     for (const modelName of this.CANDIDATE_MODELS) {
       for (let attempt = 1; attempt <= 2; attempt++) {
         try {
@@ -77,7 +80,9 @@ export class GeminiService {
             },
           });
 
-          const result = await model.generateContent(prompt);
+          const result = await model.generateContent(prompt, {
+            timeout: this.REQUEST_TIMEOUT_MS,
+          });
           const response = await result.response;
           const candidateText = response.text().trim();
           if (candidateText && candidateText.length > 50) {
@@ -87,12 +92,17 @@ export class GeminiService {
         } catch (err: unknown) {
           lastError = err instanceof Error ? err : new Error(String(err));
           const errMsg = lastError.message;
+          const isTimeout =
+            lastError.name === 'AbortError' ||
+            errMsg.toLowerCase().includes('aborted') ||
+            errMsg.toLowerCase().includes('timeout');
           const isTransient =
-            errMsg.includes('503') ||
-            errMsg.includes('high demand') ||
-            errMsg.includes('Unavailable') ||
-            errMsg.includes('429') ||
-            errMsg.includes('ResourceExhausted');
+            !isTimeout &&
+            (errMsg.includes('503') ||
+              errMsg.includes('high demand') ||
+              errMsg.includes('Unavailable') ||
+              errMsg.includes('429') ||
+              errMsg.includes('ResourceExhausted'));
 
           if (isTransient && attempt < 2) {
             console.warn(
@@ -100,7 +110,7 @@ export class GeminiService {
             );
             await new Promise((r) => setTimeout(r, 1500));
           } else {
-            console.warn(`⚠️ [Gemini] Model ${modelName} failed or unavailable: ${errMsg}. Trying next model...`);
+            console.warn(`⚠️ [Gemini] Model ${modelName} failed or timed out: ${errMsg}. Trying next model...`);
             break;
           }
         }
